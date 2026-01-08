@@ -1,0 +1,63 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!162 &1
+EditorUserSettings:
+  m_ObjectHideFlags: 0
+  serializedVersion: 4
+  m_ConfigSettings:
+    GraphicsSettingsInspector_UserSettings:
+      value: 18134705175a055722080a3115371d4a0d55006876786860616b0471b8b07a68ffab74f9ee2a3a30300cea1a11320d0beb1a0c25f7060f494b4cdf1b18f3045e38cb5ad8
+      flags: 0
+    RecentlyUsedSceneGuid-0:
+      value: 0750550457530b0a595a5f77497a06444e154b7d797173622f7f4963e4b26c39
+      flags: 0
+    RecentlyUsedSceneGuid-1:
+      value: 5a54570450025d0f5d5b5421127659444715417d297d73622c7d1f37e1b66539
+      flags: 0
+    RecentlyUsedSceneGuid-2:
+      value: 5154025506025a5858575477427a5d444115487a7d7877362b7d1835b4e26c3e
+      flags: 0
+    RecentlyUsedSceneGuid-3:
+      value: 02050c0507015c0c0c5d0f7513750d44174e4f7a2d2e7765752f4e6ab0b2666d
+      flags: 0
+    RecentlyUsedSceneGuid-4:
+      value: 0653555f06045f5f5a085d7b40765b4445151e29797d20617a284c6bb3b03668
+      flags: 0
+    RecentlyUsedSceneGuid-5:
+      value: 07055700010650025e5c0a7748220c44124f4e7a2a7d73682c794560b6e5653c
+      flags: 0
+    RecentlyUsedSceneGuid-6:
+      value: 5004575704035b0e0f5f5e7411745b44124e402f7e7c27337e2f1e64b2e16439
+      flags: 0
+    RecentlyUsedSceneGuid-7:
+      value: 005203515d530f0308590875127b0844124e1d2c792b20607b7b4a6ae7b3666a
+      flags: 0
+    RecentlyUsedSceneGuid-8:
+      value: 0153565f53065d0a0e5a0d7144740b444515497f29717e367b711831e1b0303e
+      flags: 0
+    RecentlyUsedSceneGuid-9:
+      value: 010107500607580e5b0d09214273064413154f7979717e317b714b31e7e3376b
+      flags: 0
+    lightmappingBakingProfile:
+      value: 51
+      flags: 0
+    vcSharedLogLevel:
+      value: 0d5e400f0650
+      flags: 0
+  m_VCAutomaticAdd: 1
+  m_VCDebugCom: 0
+  m_VCDebugCmd: 0
+  m_VCDebugOut: 0
+  m_SemanticMergeMode: 2
+  m_DesiredImportWorkerCount: 3
+  m_StandbyImportWorkerCount: 2
+  m_IdleImportWorkerShutdownDelay: 60000
+  m_VCShowFailedCheckout: 1
+  m_VCOverwriteFailedCheckoutAssets: 1
+  m_VCProjectOverlayIcons: 1
+  m_VCHierarchyOverlayIcons: 1
+  m_VCOtherOverlayIcons: 1
+  m_VCAllowAsyncUpdate: 1
+  m_VCScanLocalPackagesOnConnect: 1
+  m_ArtifactGarbageCollection: 1
+  m_CompressAssetsOnImport: 1
