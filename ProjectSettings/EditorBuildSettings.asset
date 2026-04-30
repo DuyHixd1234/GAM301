@@ -6,20 +6,15 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
-    path: Assets/Scenes/Login.unity
-    guid: a48cb457a3c7c624a970af158f392225
-  - enabled: 1
-    path: Assets/Scenes/Terrain.unity
-    guid: 3b0a967763d375f4eb79e22dc27ea58f
+    path: Assets/Scenes/Meanu.unity
+    guid: 72dfad70bd8bc6e43a3548a7fd859b6d
   - enabled: 1
     path: Assets/Scenes/Loading.unity
     guid: 2e63c73c598529b47b00101ff4ef6b8f
   - enabled: 1
     path: Assets/Scenes/Game 1.unity
     guid: b036c2156cec2094eb73598a686becc3
-  - enabled: 0
-    path: Assets/Scenes/Game 2.unity
-    guid: 9ecb5744058cb5f41b97e552a4bdc61a
   m_configObjects:
+    com.unity.input.settings: {fileID: 11400000, guid: 9e7be553448fa2546aea5752021cbcf7, type: 2}
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 289c1b55c9541489481df5cc06664110, type: 3}
   m_UseUCBPForAssetBundles: 0

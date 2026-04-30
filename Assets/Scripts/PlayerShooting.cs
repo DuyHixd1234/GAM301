@@ -32,7 +32,7 @@ public class PlayerShooting : MonoBehaviour
     public Vector3 fireLocalRot = new Vector3(0f, 0f, 0f);
 
     [Header("Weapon Transition Speed")]
-    public float weaponLerpSpeed = 12f;   // tốc độ chuyển động mượt
+    public float weaponLerpSpeed = 12f;
 
     private bool weaponInFireState = false;
 
@@ -57,7 +57,7 @@ public class PlayerShooting : MonoBehaviour
             if (!isHoldingFire)
             {
                 isHoldingFire = true;
-                weaponInFireState = true;  // ★ chuyển sang trạng thái bắn
+                weaponInFireState = true;
                 LockFacing();
             }
 
@@ -67,14 +67,11 @@ public class PlayerShooting : MonoBehaviour
         if (Input.GetMouseButtonUp(0))
         {
             isHoldingFire = false;
-            weaponInFireState = false; // ★ chuyển lại trạng thái Idle
+            weaponInFireState = false;
             anim.SetBool("isShooting", false);
         }
     }
 
-    // ============================================================
-    // WEAPON TRANSITION — CHUYỂN ĐỘNG XOAY & POSITION MƯỢT
-    // ============================================================
     private void HandleWeaponTransition()
     {
         if (weaponTransform == null)
@@ -96,7 +93,6 @@ public class PlayerShooting : MonoBehaviour
         );
     }
 
-    // ============================================================
     private void LockFacing()
     {
         Vector3 camForward = Camera.main.transform.forward;
@@ -115,8 +111,13 @@ public class PlayerShooting : MonoBehaviour
 
         fireTimer = 0f;
 
-        // Spawn bullet
-        GameObject b = Instantiate(bulletPrefab, firePoint.position, firePoint.rotation);
+        // ==========================
+        // BULLET POOLING
+        // ==========================
+        GameObject b = ObjectPool.Instance.GetObject(bulletPrefab, 20);
+        b.transform.position = firePoint.position;
+        b.transform.rotation = firePoint.rotation;
+        b.SetActive(true);
 
         PlayerBullet pb = b.GetComponent<PlayerBullet>();
         if (pb != null)
@@ -130,11 +131,15 @@ public class PlayerShooting : MonoBehaviour
             );
         }
 
-        // Play audio prefab
+        // ==========================
+        // SFX POOLING
+        // ==========================
         if (shootSFXPrefab != null)
         {
-            GameObject sfx = Instantiate(shootSFXPrefab, firePoint.position, Quaternion.identity);
-            Destroy(sfx, 2f);
+            GameObject sfx = ObjectPool.Instance.GetObject(shootSFXPrefab, 10);
+            sfx.transform.position = firePoint.position;
+            sfx.transform.rotation = Quaternion.identity;
+            sfx.SetActive(true);
         }
     }
 }

@@ -4,7 +4,7 @@ public class BulletEnemy : MonoBehaviour
 {
     public float speed = 20f;
     public float lifeTime = 5f;
-    public float damage = 20f;
+    public int damage = 20;
 
     public Transform targetPoint;
 
@@ -30,13 +30,11 @@ public class BulletEnemy : MonoBehaviour
 
     private void OnTriggerEnter(Collider other)
     {
-        if (!other.CompareTag("Player"))
-            return;
+        // Đạn chỉ gây damage lên Castle
+        CastleHealthSystem castle = other.GetComponent<CastleHealthSystem>();
+        if (castle == null) return;
 
-        PlayerStats p = other.GetComponent<PlayerStats>();
-        if (p != null)
-            p.TakeDamage(damage);
-
+        castle.TakeDamage(damage);
         Destroy(gameObject);
     }
 }

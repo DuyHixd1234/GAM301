@@ -1,95 +1,134 @@
 ﻿using UnityEngine;
+using UnityEngine.UI;
 using TMPro;
+using System.Collections;
 
-public class PlayerFailSystem : MonoBehaviour
+public class CastleHealthSystem : MonoBehaviour
 {
-    [Header("References")]
-    public PlayerStats player;
-    public WaveTimer waveTimer;
+    [Header("Castle HP")]
+    public int maxHP = 1000;
+    public int currentHP;
 
     [Header("UI")]
-    public TMP_Text newbieProtectText;   // "Bảo vệ tân thủ: XXs"
-    public GameObject failPanel;         // Panel thua game
+    public Slider hpSlider;
+    public TMP_Text hpText;
+    public GameObject failPanel;
 
-    private bool gameEnded = false;
+    // ==============================
+    // DAMAGE POPUP (GIỐNG ENEMY)
+    // ==============================
+    [Header("Damage Popups")]
+    public TMP_Text[] damagePopups;
+    private int popupIndex = 0;
+    public float popupLifetime = 1.2f;
+
+    bool gameEnded = false;
 
     void Start()
     {
-        if (failPanel != null) failPanel.SetActive(false);
+        currentHP = maxHP;
+        UpdateUI();
 
-        if (newbieProtectText != null)
-            newbieProtectText.gameObject.SetActive(false);
+        if (failPanel != null)
+            failPanel.SetActive(false);
+
+        // Tắt popup ban đầu
+        if (damagePopups != null)
+        {
+            foreach (var p in damagePopups)
+                if (p != null)
+                    p.gameObject.SetActive(false);
+        }
     }
 
-    void Update()
+    // ==============================
+    // GỌI TỪ SCRIPT KHÁC ĐỂ TRỪ MÁU
+    // ==============================
+    public void TakeDamage(int damage)
     {
         if (gameEnded) return;
-        if (!player || !waveTimer) return;
 
-        HandleNewbieProtectUI();
-        CheckPlayerDeath();
+        currentHP -= damage;
+        if (currentHP < 0) currentHP = 0;
+
+        ShowDamagePopup(damage);
+        UpdateUI();
+
+        if (currentHP == 0)
+            TriggerFail();
     }
 
-    // ======================================================
-    // HIỂN THỊ “Bảo vệ tân thủ”
-    // ======================================================
-    void HandleNewbieProtectUI()
+    // ==============================
+    // HỒI MÁU
+    // ==============================
+    public void Heal(int amount)
     {
-        if (newbieProtectText == null) return;
+        if (gameEnded) return;
 
-        // Phase 1 → hiển thị
-        if (waveTimer.currentPhase == 1)
-        {
-            newbieProtectText.gameObject.SetActive(true);
+        currentHP += amount;
+        if (currentHP > maxHP) currentHP = maxHP;
 
-            // Phase 1 kéo dài đến phase2Start → tính thời gian còn lại
-            float timeLeft = waveTimer.timerSlider.value;
-            float remainingPhase1 = Mathf.Clamp(timeLeft - waveTimer.phase2Start, 0, 999);
-
-            newbieProtectText.text = $"Bảo vệ tân thủ: {Mathf.CeilToInt(remainingPhase1)}s";
-        }
-        else
-        {
-            // Qua phase 2 hoặc 3 → tắt
-            newbieProtectText.gameObject.SetActive(false);
-        }
+        UpdateUI();
     }
 
-    // ======================================================
-    // KIỂM TRA NGƯỜI CHƠI CHẾT
-    // ======================================================
-    void CheckPlayerDeath()
+    // ==============================
+    // DAMAGE POPUP
+    // ==============================
+    private void ShowDamagePopup(int dmg)
     {
-        // Player chưa chết
-        if (player.currentHP > 0) return;
+        if (damagePopups == null || damagePopups.Length == 0) return;
 
-        // Player chết trong phase 1 → KHÔNG thua
-        if (waveTimer.currentPhase == 1)
-        {
-            return;
-        }
+        TMP_Text popup = damagePopups[popupIndex];
+        popupIndex = (popupIndex + 1) % damagePopups.Length;
 
-        // Player chết trong phase 2, 3 hoặc timer đã hết → THUA GAME
-        TriggerFailState();
+        popup.text = "-" + FormatNumber(dmg);
+        popup.gameObject.SetActive(true);
+
+        popup.transform.localScale = Vector3.one;
+        popup.alpha = 1f;
+
+        StartCoroutine(HidePopupAfterDelay(popup));
     }
 
-    // ======================================================
-    // XỬ LÝ FAIL
-    // ======================================================
-    void TriggerFailState()
+    private IEnumerator HidePopupAfterDelay(TMP_Text popup)
+    {
+        yield return new WaitForSeconds(popupLifetime);
+        if (popup != null)
+            popup.gameObject.SetActive(false);
+    }
+
+    // ==============================
+    void UpdateUI()
+    {
+        if (hpSlider != null)
+        {
+            hpSlider.maxValue = maxHP;
+            hpSlider.value = currentHP;
+        }
+
+        if (hpText != null)
+        {
+            hpText.text = currentHP + " / " + maxHP;
+        }
+    }
+
+    // ==============================
+    void TriggerFail()
     {
         if (gameEnded) return;
         gameEnded = true;
 
-        // Pause game
         Time.timeScale = 0f;
 
-        // Bật panel thua
         if (failPanel != null)
             failPanel.SetActive(true);
+    }
 
-        // Tắt UI bảo vệ tân thủ
-        if (newbieProtectText != null)
-            newbieProtectText.gameObject.SetActive(false);
+    // ==============================
+    // FORMAT SỐ 10000 → 10 000
+    // ==============================
+    private string FormatNumber(int value)
+    {
+        return string.Format("{0:n0}", value).Replace(",", " ");
     }
 }

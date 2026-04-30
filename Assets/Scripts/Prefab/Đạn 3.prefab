@@ -11,10 +11,10 @@ GameObject:
   - component: {fileID: 8231769266997515638}
   - component: {fileID: 4364277970386813908}
   - component: {fileID: 8623137357537711323}
-  - component: {fileID: 8642812662994041658}
   - component: {fileID: -7917455288863895338}
   - component: {fileID: 6839705690188927552}
   - component: {fileID: 7089083101750055820}
+  - component: {fileID: 4018940866503660554}
   m_Layer: 0
   m_Name: "\u0110\u1EA1n 3"
   m_TagString: EnemyAttack
@@ -90,22 +90,6 @@ MeshRenderer:
   m_SortingLayer: 0
   m_SortingOrder: 0
   m_AdditionalVertexStreams: {fileID: 0}
---- !u!114 &8642812662994041658
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 7539449278904058845}
-  m_Enabled: 0
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 19da8b174ea5a954aa05179fa568b53c, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  speed: 2
-  lifeTime: 20
-  damage: 10000
-  targetPoint: {fileID: 0}
 --- !u!114 &-7917455288863895338
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -118,9 +102,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 783571756ff5b9848888562cdc600df6, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  speed: 8
+  speed: 20
   lifeTime: 10
-  damageToPlayer: 0
+  damageToPlayer: 100
 --- !u!54 &6839705690188927552
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -169,3 +153,18 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 1.7551503, y: 2.6262302, z: 1.7785516}
   m_Center: {x: 0, y: 0, z: -0.0000038146973}
+--- !u!114 &4018940866503660554
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7539449278904058845}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 783571756ff5b9848888562cdc600df6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  speed: 20
+  lifeTime: 10
+  damageToPlayer: 100

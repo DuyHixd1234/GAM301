@@ -7,7 +7,7 @@ using Unity.Cinemachine;
 public class PlayerMovementWithCamera : MonoBehaviour
 {
     [Header("References")]
-    public Transform cameraPivot;     // Con của CameraRoot
+    public Transform cameraPivot;
     public CinemachineCamera cineCam;
 
     [Header("Movement Settings")]
@@ -19,7 +19,6 @@ public class PlayerMovementWithCamera : MonoBehaviour
     public float pitchLimit = 80f;
 
     private Rigidbody rb;
-    private PlayerInput playerInput;
 
     private Vector2 moveInput;
     private Vector2 lookInput;
@@ -30,42 +29,21 @@ public class PlayerMovementWithCamera : MonoBehaviour
     private void Awake()
     {
         rb = GetComponent<Rigidbody>();
-        rb.constraints = RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ;
-
-        playerInput = GetComponent<PlayerInput>();
+        rb.constraints = RigidbodyConstraints.FreezeRotationX |
+                         RigidbodyConstraints.FreezeRotationZ;
 
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
     }
 
-    private void OnEnable()
-    {
-        var map = playerInput.actions;
-
-        map["Move"].performed += OnMove;
-        map["Move"].canceled += OnMove;
-
-        map["Look"].performed += OnLook;
-        map["Look"].canceled += OnLook;
-    }
-
-    private void OnDisable()
-    {
-        var map = playerInput.actions;
-
-        map["Move"].performed -= OnMove;
-        map["Move"].canceled -= OnMove;
-
-        map["Look"].performed -= OnLook;
-        map["Look"].canceled -= OnLook;
-    }
-
-    private void OnMove(InputAction.CallbackContext ctx)
+    // 🔥 ĐƯỢC PLAYERINPUT GỌI TỰ ĐỘNG
+    public void OnMove(InputAction.CallbackContext ctx)
     {
         moveInput = ctx.ReadValue<Vector2>();
     }
 
-    private void OnLook(InputAction.CallbackContext ctx)
+    // 🔥 ĐƯỢC PLAYERINPUT GỌI TỰ ĐỘNG
+    public void OnLook(InputAction.CallbackContext ctx)
     {
         lookInput = ctx.ReadValue<Vector2>();
     }
@@ -99,7 +77,7 @@ public class PlayerMovementWithCamera : MonoBehaviour
 
     private void HandleCameraRotation()
     {
-        yaw += lookInput.x * mouseSensitivity;
+        yaw   += lookInput.x * mouseSensitivity;
         pitch -= lookInput.y * mouseSensitivity;
         pitch = Mathf.Clamp(pitch, -pitchLimit, pitchLimit);
 

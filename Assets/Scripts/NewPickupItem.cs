@@ -4,105 +4,57 @@ using TMPro;
 
 public class NewPickupItem : MonoBehaviour
 {
-    [Header("Type")]
-    public bool isHP;
-    public bool isEXP;
-
-    [Header("Values")]
+    [Header("EXP Value")]
     public int amount = 1;
 
-    [Header("Player / EXP (Auto Assign)")]
-    public PlayerStats player;
+    [Header("Fly To UI Target (Assign in Inspector)")]
+    public RectTransform expTargetUI;   // Kéo object UI (vị trí slider EXP) vào đây
+
+    [Header("References (Auto Find)")]
     public EXPLevelSystem expSystem;
 
-    [Header("UI (Auto Assign)")]
-    public Slider hpSlider;
-    public TMP_Text hpText;
-    public Slider expSlider;
-    public TMP_Text expText;
+    [Header("Fly Settings")]
+    public float flySpeed = 1200f;      // tốc độ bay trên canvas
+    public float destroyDistance = 20f; // khoảng cách coi như đã tới nơi
+
+    private RectTransform rectTransform;
+    private Canvas canvas;
 
     private void Start()
     {
-        // --------------------------
-        // AUTO FIND PLAYER
-        // --------------------------
-        if (player == null)
-            player = Object.FindFirstObjectByType<PlayerStats>();
+        rectTransform = GetComponent<RectTransform>();
 
-        if (player == null)
-            Debug.LogError("[NewPickupItem] Không tìm thấy PlayerStats trong scene!");
-
-        // --------------------------
-        // AUTO FIND EXP SYSTEM
-        // --------------------------
         if (expSystem == null)
             expSystem = Object.FindFirstObjectByType<EXPLevelSystem>();
 
-        if (expSystem == null)
-            Debug.LogError("[NewPickupItem] Không tìm thấy EXPLevelSystem trong scene!");
+        canvas = GetComponentInParent<Canvas>();
 
-        // --------------------------
-        // AUTO FIND UI
-        // --------------------------
+        if (canvas == null)
+          //  Debug.LogError("EXP Pickup phải nằm trong Canvas!");
 
-        // HP SLIDER + TEXT
-        if (hpSlider == null)
-        {
-            Transform hpObj = GameObject.Find("Canvas")?.transform.Find("Thanh Máu");
-            if (hpObj != null) hpSlider = hpObj.GetComponent<Slider>();
-        }
+        if (expTargetUI == null)
+          //  Debug.LogError("Chưa gán expTargetUI cho EXP Pickup!");
 
-        if (hpText == null)
-        {
-            Transform hpObj = GameObject.Find("Canvas")?.transform.Find("Mặt máu");
-            if (hpObj != null) hpText = hpObj.GetComponent<TMP_Text>();
-        }
-
-        // EXP SLIDER + TEXT
-        if (expSlider == null)
-        {
-            Transform expObj = GameObject.Find("Canvas")?.transform.Find("Thanh Exp");
-            if (expObj != null) expSlider = expObj.GetComponent<Slider>();
-        }
-
-        if (expText == null)
-        {
-            Transform expObj = GameObject.Find("Canvas")?.transform.Find("Kinh nghiệm (Exp)");
-            if (expObj != null) expText = expObj.GetComponent<TMP_Text>();
-        }
+        // Bắt đầu bay
+        StartCoroutine(FlyToTarget());
     }
 
-    private void OnTriggerEnter(Collider other)
+    System.Collections.IEnumerator FlyToTarget()
     {
-        if (!other.CompareTag("Player"))
-            return;
-
-        // ================= HP ==================
-        if (isHP && player != null)
+        while (expTargetUI != null)
         {
-            player.AddHP(amount);
+            Vector3 dir = (expTargetUI.position - rectTransform.position).normalized;
+            rectTransform.position += dir * flySpeed * Time.deltaTime;
 
-            if (hpSlider != null)
-                hpSlider.value = player.currentHP;
+            if (Vector3.Distance(rectTransform.position, expTargetUI.position) <= destroyDistance)
+                break;
 
-            if (hpText != null)
-                hpText.text = $"{Mathf.FloorToInt(player.currentHP)} / {Mathf.FloorToInt(player.maxHP)} HP";
+            yield return null;
         }
 
-        // ================= EXP =================
-        if (isEXP && expSystem != null)
-        {
+        // ĐẾN NƠI → CỘNG EXP
+        if (expSystem != null)
             expSystem.AddEXP(amount);
-
-            if (expSlider != null)
-                expSlider.value = expSystem.currentEXP;
-
-            if (expText != null)
-                expText.text = $"{expSystem.currentEXP} / {expSystem.expRequired} EXP";
-
-            if (player != null)
-                player.currentEXP = expSystem.currentEXP;
-        }
 
         Destroy(gameObject);
     }

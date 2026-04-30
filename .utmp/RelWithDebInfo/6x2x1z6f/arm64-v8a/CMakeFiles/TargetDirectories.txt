@@ -1,0 +1,8 @@
+D:/LapTrinhGame3DNangCao/GAM301/.utmp/RelWithDebInfo/6x2x1z6f/arm64-v8a/CMakeFiles/edit_cache.dir
+D:/LapTrinhGame3DNangCao/GAM301/.utmp/RelWithDebInfo/6x2x1z6f/arm64-v8a/CMakeFiles/rebuild_cache.dir
+D:/LapTrinhGame3DNangCao/GAM301/.utmp/RelWithDebInfo/6x2x1z6f/arm64-v8a/GameActivity/CMakeFiles/game.dir
+D:/LapTrinhGame3DNangCao/GAM301/.utmp/RelWithDebInfo/6x2x1z6f/arm64-v8a/GameActivity/CMakeFiles/edit_cache.dir
+D:/LapTrinhGame3DNangCao/GAM301/.utmp/RelWithDebInfo/6x2x1z6f/arm64-v8a/GameActivity/CMakeFiles/rebuild_cache.dir
+D:/LapTrinhGame3DNangCao/GAM301/.utmp/RelWithDebInfo/6x2x1z6f/arm64-v8a/FramePacing/CMakeFiles/swappywrapper.dir
+D:/LapTrinhGame3DNangCao/GAM301/.utmp/RelWithDebInfo/6x2x1z6f/arm64-v8a/FramePacing/CMakeFiles/edit_cache.dir
+D:/LapTrinhGame3DNangCao/GAM301/.utmp/RelWithDebInfo/6x2x1z6f/arm64-v8a/FramePacing/CMakeFiles/rebuild_cache.dir

@@ -6,10 +6,14 @@ public class EnemyAI : MonoBehaviour
     [Header("References")]
     public NavMeshAgent agent;
     public Transform player;
-    public Transform playerTargetPoint;   // EMPTY để hướng đạn
-    public Transform firePoint;           // miệng bắn
+    public Transform playerTargetPoint;
+    public Transform firePoint;
     public GameObject bulletPrefab;
     public Animator anim;
+
+    [Header("Castle")]
+    public CastleHealthSystem castleHealth;
+    public int damageToCastle = 50;   // 👈 EDITABLE DAMAGE
 
     [Header("Attack Settings")]
     public float fireRate = 1f;
@@ -18,7 +22,9 @@ public class EnemyAI : MonoBehaviour
     private bool playerInRange = false;
 
     [Header("Detection")]
-    public Collider detectionSphere;  // Sphere trigger
+    public Collider detectionSphere;
+
+    private bool isDead = false;
 
     private void Start()
     {
@@ -32,6 +38,7 @@ public class EnemyAI : MonoBehaviour
 
     private void Update()
     {
+        if (isDead) return;
         if (!player) return;
 
         if (!playerInRange) Chase();
@@ -82,17 +89,42 @@ public class EnemyAI : MonoBehaviour
         BulletEnemy bullet = b.GetComponent<BulletEnemy>();
         if (bullet != null)
             bullet.targetPoint = playerTargetPoint;
-
     }
 
+    // =================================================
+    // 👇 BỊ VŨ KHÍ GIẾT → ĐƯỢC TÍNH EXP
+    // =================================================
+    public void DieByWeapon()
+    {
+        if (isDead) return;
+        isDead = true;
+
+        // 👉 TẠI ĐÂY gọi hàm tăng EXP
+        // Example:
+        // LevelSystem.Instance.AddEXP(10);
+
+        Destroy(gameObject);
+    }
+
+    // =================================================
+    // 👇 VA CHẠM CASTLE → KHÔNG TÍNH EXP
+    // =================================================
+    private void DieByCastleImpact()
+    {
+        if (isDead) return;
+        isDead = true;
+
+        if (castleHealth != null)
+            castleHealth.TakeDamage(damageToCastle);
+
+        Destroy(gameObject);
+    }
 
     private void OnTriggerEnter(Collider other)
     {
-        if (other.CompareTag("Player")) playerInRange = true;
-    }
-
-    private void OnTriggerExit(Collider other)
-    {
-        if (other.CompareTag("Player")) playerInRange = false;
+        if (other.CompareTag("Player"))
+        {
+            DieByCastleImpact();
+        }
     }
 }

@@ -1,9 +1,17 @@
-﻿using UnityEngine;
+﻿using System;
 using System.Collections.Generic;
+using UnityEditor;
+using UnityEngine;
 
 [ExecuteInEditMode]
 public class TerrainGenerator : MonoBehaviour
 {
+    public enum TerrainRegionType { Plains = 0, Forest = 1, Mountains = 2, Blocky = 3 }
+
+    [Header("Random")]
+    [Tooltip("Seed (0 = random)")]
+    public int seed = 0;
+
     [Header("Terrain Size")]
     public int terrainWidth = 512;
     public int terrainLength = 512;
@@ -16,7 +24,17 @@ public class TerrainGenerator : MonoBehaviour
     [Range(0f, 0.3f)]
     public float noiseAmplitudeNormalized = 0.1f;
 
+    [Tooltip("Controls rolling-hills frequency (higher = more detail)")]
     public float noiseFrequency = 1.5f;
+
+    [Header("Mountain Layer")]
+    [Tooltip("Lower-frequency layer to create mountains/peaks")]
+    public float mountainScale = 0.6f;
+    [Range(0f, 1f)]
+    public float mountainStrength = 0.45f;
+    [Tooltip("Exponent used to sharpen mountain peaks")]
+    [Range(1f, 3f)]
+    public float mountainExponent = 1.8f;
 
     [Header("Textures")]
     public TerrainLayer grassLayer; // nền cỏ
@@ -36,9 +54,9 @@ public class TerrainGenerator : MonoBehaviour
     public List<GameObject> treePrefabs;
     public int treeCount = 150;
 
-    [Header("Grass Textures (.tga)")]
-    [Tooltip("Kéo thẳng các texture cỏ/hoa .tga vào đây.")]
-    public List<Texture2D> grassTextures;
+    [Header("Grass Prefabs (3D)")]
+    [Tooltip("Assign 3D grass/flower prefabs here (will be instantiated).")]
+    public List<GameObject> grassPrefabs;
 
     [Header("Grass Spawn Settings")]
     public int grassClusterCount = 200;        // số cụm cỏ
@@ -48,42 +66,173 @@ public class TerrainGenerator : MonoBehaviour
     public float grassNearTreeRadius = 6f;     // xét "gần cây" bao nhiêu mét
     public Vector2 grassScaleRange = new Vector2(0.6f, 1.2f); // scale ngẫu nhiên
 
-    private Terrain terrain;
-    private TerrainData terrainData;
+    [Header("Smoothing")]
+    [Range(0, 4)]
+    public int heightSmoothIterations = 2;
 
+    [Header("Blocky (Voxel-like) Settings")]
+    [Range(2, 32)]
+    public int blockLevels = 6; // số "tầng" cho vùng blocky (càng lớn càng mịn)
+    [Tooltip("Extra height multiplier for blocky area to make blocks stand out")]
+    public float blockHeightMultiplier = 1.0f;
+
+    [Header("Editor")]
+    [Tooltip("Auto-generate when script runs in Edit Mode")]
+    public bool autoGenerateInEditor = true;
+
+    [Header("Debug")]
+    public bool debugDrawRegions = false;
+    public Color[] debugRegionColors = new Color[] { Color.green, Color.magenta, Color.gray, Color.cyan };
+
+    // Fully qualify UnityEngine.Terrain to avoid collision with any other 'Terrain' class in the project
+    private UnityEngine.Terrain unityTerrain;
+    private TerrainData terrainData;
+    private System.Random prng;
+    private float offsetX;
+    private float offsetY;
     // mask đường (0 = không phải đường, 1 = đường)
     private float[,] pathMask;
 
+    // region mask (indexed same as heights array: [y, x])
+    private int[,] regionMask; // stores TerrainRegionType as int
+    private float[] regionCutsNormalized = new float[3]; // three cut positions for 4 bands (normalized x)
+
     void Start()
     {
-        if (!Application.isPlaying)
-        {
-            GenerateTerrain();
-        }
+        // In edit mode, Start may get called — respect user's auto setting
+        if (!Application.isPlaying && !autoGenerateInEditor) return;
+        GenerateTerrain();
     }
 
     [ContextMenu("Generate Terrain")]
     public void GenerateTerrain()
     {
-        terrain = GetComponent<Terrain>();
-        if (terrain == null)
+        // seed setup
+        if (seed != 0)
+            UnityEngine.Random.InitState(seed);
+        prng = (seed == 0) ? new System.Random() : new System.Random(seed);
+        offsetX = (float)(prng.NextDouble() * 10000.0);
+        offsetY = (float)(prng.NextDouble() * 10000.0);
+
+        // Get the Unity Terrain component explicitly (avoid type-name collisions)
+        unityTerrain = GetComponent<UnityEngine.Terrain>();
+        if (unityTerrain == null)
         {
-            Debug.LogError("TerrainGenerator: Không tìm thấy component Terrain!");
+            Debug.LogError("TerrainGenerator: Không tìm thấy component UnityEngine.Terrain!");
             return;
         }
 
-        terrainData = terrain.terrainData;
+        terrainData = unityTerrain.terrainData;
+        if (terrainData == null)
+        {
+            Debug.LogError("TerrainGenerator: terrain.terrainData is null!");
+            return;
+        }
+
+        // Ensure terrain size matches user values
         terrainData.size = new Vector3(terrainWidth, terrainHeight, terrainLength);
+
+        // generate region map (based on heightmap resolution) — split by X into 4 bands left->right:
+        // Forest | Blocky | Mountains | Plains (order fixed), widths random but sum = 1
+        GenerateRegionsByX(terrainData.heightmapResolution);
 
         GenerateHeights();
         GeneratePathMask();
         ApplyTexturesWithPaths();
         SpawnTrees();
-        SpawnGrassFromTga();
+        SpawnGrassPrefabs();
+        Debug.Log("TerrainGenerator: Generation complete.");
     }
 
     // =========================================================
-    // 1) ĐỊA HÌNH CỰC PHẲNG, GỢN NHẸ
+    // Generate 4 vertical bands across X axis (left -> right)
+    // Order: Forest | Blocky | Mountains | Plains
+    // widths are random but kept non-zero
+    // =========================================================
+    void GenerateRegionsByX(int res)
+    {
+        regionMask = new int[res, res];
+
+        // pick 4 random weights and normalize
+        float a = Mathf.Max(0.05f, (float)prng.NextDouble());
+        float b = Mathf.Max(0.05f, (float)prng.NextDouble());
+        float c = Mathf.Max(0.05f, (float)prng.NextDouble());
+        float d = Mathf.Max(0.05f, (float)prng.NextDouble());
+        float sum = a + b + c + d;
+        a /= sum; b /= sum; c /= sum; d /= sum;
+
+        // compute cut positions (cumulative)
+        float cut1 = a;
+        float cut2 = a + b;
+        float cut3 = a + b + c;
+        regionCutsNormalized[0] = cut1;
+        regionCutsNormalized[1] = cut2;
+        regionCutsNormalized[2] = cut3;
+
+        for (int y = 0; y < res; y++)
+        {
+            for (int x = 0; x < res; x++)
+            {
+                float nx = (float)x / (res - 1); // 0..1 across X
+                TerrainRegionType region;
+                if (nx <= cut1)
+                    region = TerrainRegionType.Forest;
+                else if (nx <= cut2)
+                    region = TerrainRegionType.Blocky;
+                else if (nx <= cut3)
+                    region = TerrainRegionType.Mountains;
+                else
+                    region = TerrainRegionType.Plains;
+
+                regionMask[y, x] = (int)region;
+            }
+        }
+    }
+
+#if UNITY_EDITOR
+    void OnDrawGizmosSelected()
+    {
+        if (!debugDrawRegions || regionMask == null || terrainData == null) return;
+        int res = terrainData.heightmapResolution;
+        float step = Mathf.Max(1, res / 64);
+        Vector3 origin = transform.position;
+        Vector3 size = terrainData.size;
+        for (int y = 0; y < res; y += (int)step)
+        {
+            for (int x = 0; x < res; x += (int)step)
+            {
+                int r = regionMask[y, x];
+                Color col = debugRegionColors[Mathf.Clamp(r, 0, debugRegionColors.Length - 1)];
+                Gizmos.color = new Color(col.r, col.g, col.b, 0.35f);
+                float nx = (float)x / (res - 1);
+                float nz = (float)y / (res - 1);
+                float worldX = origin.x + nx * size.x;
+                float worldZ = origin.z + nz * size.z;
+                float height = terrainData.GetInterpolatedHeight(nx, nz);
+                Vector3 pos = new Vector3(worldX, origin.y + height + 0.05f, worldZ);
+                Gizmos.DrawCube(pos, Vector3.one * (size.x / res) * 0.9f);
+            }
+        }
+
+        // Draw region cut lines on top (optional visual aid)
+        if (regionCutsNormalized != null && regionCutsNormalized.Length >= 3)
+        {
+            Handles.color = Color.white;
+            foreach (var cut in regionCutsNormalized)
+            {
+                float worldX = transform.position.x + cut * terrainData.size.x;
+                Vector3 a = new Vector3(worldX, transform.position.y + 0.01f, transform.position.z);
+                Vector3 b = new Vector3(worldX, transform.position.y + 0.01f, transform.position.z + terrainData.size.z);
+                Gizmos.color = Color.yellow;
+                Gizmos.DrawLine(a, b);
+            }
+        }
+    }
+#endif
+
+    // =========================================================
+    // 1) HEIGHT GENERATION — uses FBM + mountain layer + region adjustments
+    // Blocky region quantized into levels (keeps edges by skipping smoothing later)
     // =========================================================
     void GenerateHeights()
     {
@@ -97,18 +246,67 @@ public class TerrainGenerator : MonoBehaviour
                 float nx = (float)x / (res - 1);
                 float ny = (float)y / (res - 1);
 
-                float f = FBM(nx * noiseFrequency, ny * noiseFrequency, 3);
+                // FBM for gentle hills
+                float f = FBM((nx * noiseFrequency) + offsetX, (ny * noiseFrequency) + offsetY, 3);
 
-                float h = baseHeightNormalized +
-                          (f - 0.5f) * 2f * noiseAmplitudeNormalized;
+                // Mountain layer (lower frequency) to produce distinct peaks
+                float mSampleX = (nx * mountainScale) + (offsetX * 0.01f);
+                float mSampleY = (ny * mountainScale) + (offsetY * 0.01f);
+                float mPerlin = Mathf.PerlinNoise(mSampleX, mSampleY);
+                float mountain = Mathf.Pow(Mathf.Abs(mPerlin * 2f - 1f), mountainExponent);
 
-                heights[y, x] = Mathf.Clamp01(h);
+                // default combine
+                float hBase = baseHeightNormalized
+                          + (f - 0.5f) * 2f * noiseAmplitudeNormalized
+                          + mountain * mountainStrength * (1f - baseHeightNormalized);
+
+                // apply region-specific adjustments
+                TerrainRegionType region = GetRegionAtHeightmapCoords(x, y);
+
+                float finalH = hBase;
+
+                switch (region)
+                {
+                    case TerrainRegionType.Plains:
+                        // keep default but slightly flatten
+                        finalH = Mathf.Lerp(baseHeightNormalized, hBase, 0.95f);
+                        break;
+
+                    case TerrainRegionType.Forest:
+                        // a bit more small-scale noise -> slightly bumpier
+                        float forestFBM = FBM((nx * noiseFrequency * 2f) + offsetX * 0.3f, (ny * noiseFrequency * 2f) + offsetY * 0.3f, 2) - 0.5f;
+                        finalH = Mathf.Clamp01(hBase + forestFBM * noiseAmplitudeNormalized * 0.6f);
+                        break;
+
+                    case TerrainRegionType.Mountains:
+                        // amplify mountain effect for this region
+                        float mountainBoost = mountain * Mathf.Clamp01(mountainStrength * 1.6f);
+                        finalH = baseHeightNormalized + (f - 0.5f) * 2f * noiseAmplitudeNormalized * 0.9f + mountainBoost * (1f - baseHeightNormalized);
+                        break;
+
+                    case TerrainRegionType.Blocky:
+                        // quantize into discrete terraces/blocks
+                        float levels = Mathf.Max(2, blockLevels);
+                        float raw = Mathf.Clamp01(hBase);
+                        float q = Mathf.Round(raw * levels) / levels;
+                        finalH = q * blockHeightMultiplier;
+                        break;
+                }
+
+                heights[y, x] = Mathf.Clamp01(finalH);
             }
+        }
+
+        // Smoothing passes to avoid too many small waves (skip smoothing inside Blocky regions)
+        for (int i = 0; i < Mathf.Max(0, heightSmoothIterations); i++)
+        {
+            heights = SmoothHeights(heights, res, res, regionMask);
         }
 
         terrainData.SetHeights(0, 0, heights);
     }
 
+    // FBM with coordinates already possibly offset
     float FBM(float x, float y, int octaves)
     {
         float value = 0f;
@@ -127,6 +325,7 @@ public class TerrainGenerator : MonoBehaviour
 
     // =========================================================
     // 2) PATH MASK – ĐƯỜNG UỐN QUANH MAP
+    // (kept from original full-featured implementation)
     // =========================================================
     void GeneratePathMask()
     {
@@ -136,7 +335,7 @@ public class TerrainGenerator : MonoBehaviour
         pathMask = new float[aw, ah];
 
         int resolution = 600;
-        int brush = Mathf.RoundToInt(pathWidthNormalized * Mathf.Min(aw, ah));
+        int brush = Mathf.Max(1, Mathf.RoundToInt(pathWidthNormalized * Mathf.Min(aw, ah)));
 
         for (int loop = 0; loop < loopCount; loop++)
         {
@@ -174,10 +373,43 @@ public class TerrainGenerator : MonoBehaviour
                 }
             }
         }
+
+        // optional slight blur on path mask to smooth edges
+        pathMask = SmoothMask(pathMask, aw, ah);
+    }
+
+    // Small smoothing for mask
+    private float[,] SmoothMask(float[,] src, int w, int h)
+    {
+        float[,] dst = new float[w, h];
+        for (int x = 0; x < w; x++)
+        {
+            for (int y = 0; y < h; y++)
+            {
+                float sum = 0f;
+                int cnt = 0;
+                for (int ox = -1; ox <= 1; ox++)
+                {
+                    for (int oy = -1; oy <= 1; oy++)
+                    {
+                        int nx = x + ox;
+                        int ny = y + oy;
+                        if (nx >= 0 && nx < w && ny >= 0 && ny < h)
+                        {
+                            sum += src[nx, ny];
+                            cnt++;
+                        }
+                    }
+                }
+                dst[x, y] = sum / Mathf.Max(1, cnt);
+            }
+        }
+        return dst;
     }
 
     // =========================================================
     // 3) TEXTURE: CỎ NỀN + ĐƯỜNG ĐẤT
+    // (kept intact)
     // =========================================================
     void ApplyTexturesWithPaths()
     {
@@ -208,7 +440,7 @@ public class TerrainGenerator : MonoBehaviour
     }
 
     // =========================================================
-    // 4) SPAWN CÂY 3D (TREE INSTANCES)
+    // 4) SPAWN CÂY 3D (TREE INSTANCES) - region-aware and avoids blocky & path
     // =========================================================
     void SpawnTrees()
     {
@@ -228,23 +460,47 @@ public class TerrainGenerator : MonoBehaviour
 
         List<TreeInstance> trees = new List<TreeInstance>();
 
-        for (int i = 0; i < treeCount; i++)
-        {
-            float nx = Random.value;
-            float nz = Random.value;
+        int attempts = Mathf.Max(treeCount * 3, treeCount + 200); // allow retries but cap logic via attempts variable
 
-            nx = Mathf.Lerp(0.05f, 0.95f, nx);
-            nz = Mathf.Lerp(0.05f, 0.95f, nz);
+        for (int i = 0; i < attempts && trees.Count < treeCount; i++)
+        {
+            float nx = UnityEngine.Random.value;
+            float nz = UnityEngine.Random.value;
+
+            nx = Mathf.Lerp(0.02f, 0.98f, nx);
+            nz = Mathf.Lerp(0.02f, 0.98f, nz);
+
+            // avoid path areas (using alphamap)
+            int aw = terrainData.alphamapWidth;
+            int ah = terrainData.alphamapHeight;
+            int px = Mathf.RoundToInt(nx * (aw - 1));
+            int pz = Mathf.RoundToInt(nz * (ah - 1));
+            if (pathMask != null && pathMask[px, pz] > 0.25f)
+                continue;
+
+            TerrainRegionType region = GetRegionAtNormalized(nx, nz);
+
+            // avoid Blocky region for trees
+            if (region == TerrainRegionType.Blocky)
+                continue;
+
+            // region chance controls
+            float chance = 0.5f; // default
+            if (region == TerrainRegionType.Forest) chance = 0.95f;
+            else if (region == TerrainRegionType.Plains) chance = 0.35f;
+            else if (region == TerrainRegionType.Mountains) chance = 0.6f;
+
+            if (UnityEngine.Random.value > chance) continue;
 
             float h = terrainData.GetInterpolatedHeight(nx, nz);
 
             TreeInstance ti = new TreeInstance
             {
-                prototypeIndex = Random.Range(0, prototypes.Count),
+                prototypeIndex = UnityEngine.Random.Range(0, prototypes.Count),
                 position = new Vector3(nx, h / terrainData.size.y, nz),
-                rotation = Random.Range(0f, 360f),
-                heightScale = Random.Range(0.9f, 1.2f),
-                widthScale = Random.Range(0.9f, 1.2f),
+                rotation = UnityEngine.Random.Range(0f, 360f),
+                heightScale = UnityEngine.Random.Range(0.9f, 1.2f),
+                widthScale = UnityEngine.Random.Range(0.9f, 1.2f),
                 color = Color.white,
                 lightmapColor = Color.white
             };
@@ -256,12 +512,14 @@ public class TerrainGenerator : MonoBehaviour
     }
 
     // =========================================================
-    // 5) SPAWN CỎ/HOA TỪ TEXTURE .TGA – CLUSTER, NÉ ĐƯỜNG
+    // 5) SPAWN GRASS FROM 3D PREFABS – CLUSTER, AVOID PATH + BLOCKY
+    // (preserved original logic)
     // =========================================================
-    void SpawnGrassFromTga()
+    void SpawnGrassPrefabs()
     {
-        // xoá cỏ cũ
+        // clear existing grass objects
         Transform holder = GetOrCreateHolder("GrassHolder");
+
 #if UNITY_EDITOR
         if (!Application.isPlaying)
         {
@@ -278,39 +536,35 @@ public class TerrainGenerator : MonoBehaviour
             Destroy(child.gameObject);
 #endif
 
-        if (grassTextures == null || grassTextures.Count == 0 || grassClusterCount <= 0)
+        if (grassPrefabs == null || grassPrefabs.Count == 0 || grassClusterCount <= 0)
             return;
-
-        // tạo “template” quad cho từng texture
-        List<GameObject> grassTemplates = new List<GameObject>();
-        foreach (Texture2D tex in grassTextures)
-        {
-            if (tex == null) continue;
-            GameObject template = CreateGrassTemplate(tex, holder);
-            grassTemplates.Add(template);
-        }
-
-        if (grassTemplates.Count == 0) return;
 
         int aw = terrainData.alphamapWidth;
         int ah = terrainData.alphamapHeight;
 
+        int res = terrainData.heightmapResolution;
+
         for (int i = 0; i < grassClusterCount; i++)
         {
-            // Chọn một điểm trung tâm cho cụm
-            float nx = Random.value;
-            float nz = Random.value;
+            // Choose cluster center (normalized)
+            float nx = UnityEngine.Random.value;
+            float nz = UnityEngine.Random.value;
 
             int px = Mathf.RoundToInt(nx * (aw - 1));
             int pz = Mathf.RoundToInt(nz * (ah - 1));
 
-            if (pathMask[px, pz] > 0.2f) // trên đường thì bỏ
+            if (pathMask[px, pz] > 0.2f) // skip clusters on paths
+                continue;
+
+            // skip clusters in blocky region
+            TerrainRegionType region = GetRegionAtNormalized(nx, nz);
+            if (region == TerrainRegionType.Blocky)
                 continue;
 
             Vector3 centerWorld = new Vector3(
-                nx * terrainWidth,
+                nx * terrainData.size.x,
                 terrainData.GetInterpolatedHeight(nx, nz),
-                nz * terrainLength
+                nz * terrainData.size.z
             );
 
             bool nearTree = IsNearTree(centerWorld, grassNearTreeRadius);
@@ -320,10 +574,10 @@ public class TerrainGenerator : MonoBehaviour
 
             for (int j = 0; j < perCluster; j++)
             {
-                Vector2 offset = Random.insideUnitCircle * grassClusterRadius;
+                Vector2 offset = UnityEngine.Random.insideUnitCircle * grassClusterRadius;
 
-                float gx = Mathf.Clamp01(nx + offset.x / terrainWidth);
-                float gz = Mathf.Clamp01(nz + offset.y / terrainLength);
+                float gx = Mathf.Clamp01(nx + offset.x / terrainData.size.x);
+                float gz = Mathf.Clamp01(nz + offset.y / terrainData.size.z);
 
                 int gxMap = Mathf.RoundToInt(gx * (aw - 1));
                 int gzMap = Mathf.RoundToInt(gz * (ah - 1));
@@ -331,61 +585,30 @@ public class TerrainGenerator : MonoBehaviour
                 if (pathMask[gxMap, gzMap] > 0.2f)
                     continue;
 
+                // ensure not in blocky region for individual grass patches
+                TerrainRegionType r2 = GetRegionAtNormalized(gx, gz);
+                if (r2 == TerrainRegionType.Blocky)
+                    continue;
+
                 Vector3 pos = new Vector3(
-                    gx * terrainWidth,
+                    gx * terrainData.size.x,
                     terrainData.GetInterpolatedHeight(gx, gz),
-                    gz * terrainLength
+                    gz * terrainData.size.z
                 );
 
-                GameObject template = grassTemplates[Random.Range(0, grassTemplates.Count)];
-                GameObject inst = Instantiate(template, pos,
-                    Quaternion.Euler(0f, Random.Range(0f, 360f), 0f),
-                    holder);
+                GameObject prefab = grassPrefabs[UnityEngine.Random.Range(0, grassPrefabs.Count)];
+                if (prefab == null) continue;
 
-                float s = Random.Range(grassScaleRange.x, grassScaleRange.y);
+#if UNITY_EDITOR
+                GameObject inst = (GameObject)UnityEngine.Object.Instantiate(prefab, pos, Quaternion.Euler(0f, UnityEngine.Random.Range(0f, 360f), 0f), holder);
+#else
+                GameObject inst = Instantiate(prefab, pos, Quaternion.Euler(0f, UnityEngine.Random.Range(0f, 360f), 0f), holder);
+#endif
+                float s = UnityEngine.Random.Range(grassScaleRange.x, grassScaleRange.y);
                 inst.transform.localScale = new Vector3(s, s, s);
                 inst.SetActive(true);
             }
         }
-    }
-
-    GameObject CreateGrassTemplate(Texture2D tex, Transform parent)
-    {
-        GameObject go = GameObject.CreatePrimitive(PrimitiveType.Quad);
-        go.name = "GrassTemplate_" + tex.name;
-        go.transform.SetParent(parent);
-        go.transform.localPosition = Vector3.zero;
-        go.transform.localRotation = Quaternion.identity;
-        go.transform.localScale = Vector3.one;
-        go.SetActive(false);
-
-        // xóa collider cho đỡ nặng
-        Collider col = go.GetComponent<Collider>();
-        if (col != null)
-        {
-#if UNITY_EDITOR
-            if (!Application.isPlaying) DestroyImmediate(col);
-            else Destroy(col);
-#else
-            Destroy(col);
-#endif
-        }
-
-        // Tạo material Unlit/Transparent Cutout
-        Shader shader = Shader.Find("Unlit/Transparent Cutout");
-        if (shader == null)
-        {
-            Debug.LogWarning("Không tìm thấy shader Unlit/Transparent Cutout, dùng Unlit/Transparent tạm.");
-            shader = Shader.Find("Unlit/Transparent");
-        }
-
-        Material mat = new Material(shader);
-        mat.mainTexture = tex;
-
-        MeshRenderer mr = go.GetComponent<MeshRenderer>();
-        mr.sharedMaterial = mat;
-
-        return go;
     }
 
     // =========================================================
@@ -396,9 +619,9 @@ public class TerrainGenerator : MonoBehaviour
         foreach (TreeInstance t in terrainData.treeInstances)
         {
             Vector3 world = new Vector3(
-                t.position.x * terrainWidth,
-                t.position.y * terrainHeight,
-                t.position.z * terrainLength
+                t.position.x * terrainData.size.x,
+                t.position.y * terrainData.size.y,
+                t.position.z * terrainData.size.z
             );
 
             if (Vector3.Distance(world, pos) < radius)
@@ -414,6 +637,98 @@ public class TerrainGenerator : MonoBehaviour
         {
             go = new GameObject(name);
         }
+        // parent under the generator for cleanliness
+        if (go.transform.parent == null)
+            go.transform.SetParent(transform, false);
         return go.transform;
+    }
+
+    // smoothing helper (simple 3x3 box blur) but SKIP smoothing inside Blocky regions
+    private float[,] SmoothHeights(float[,] src, int w, int h, int[,] region)
+    {
+        float[,] dst = new float[h, w];
+        for (int j = 0; j < h; j++)
+        {
+            for (int i = 0; i < w; i++)
+            {
+                // if this cell belongs to Blocky region, keep original to preserve sharp edges
+                if (region != null && region[j, i] == (int)TerrainRegionType.Blocky)
+                {
+                    dst[j, i] = src[j, i];
+                    continue;
+                }
+
+                float sum = 0f;
+                int count = 0;
+                for (int y = j - 1; y <= j + 1; y++)
+                {
+                    for (int x = i - 1; x <= i + 1; x++)
+                    {
+                        if (x >= 0 && x < w && y >= 0 && y < h)
+                        {
+                            sum += src[y, x];
+                            count++;
+                        }
+                    }
+                }
+                dst[j, i] = sum / Mathf.Max(1, count);
+            }
+        }
+        return dst;
+    }
+
+    // smoothing helper used earlier (kept for compatibility, but unused)
+    private float[,] SmoothHeights(float[,] src, int w, int h)
+    {
+        return SmoothHeights(src, w, h, null);
+    }
+
+    // =========================================================
+    // helpers to sample region by normalized coords
+    // =========================================================
+    TerrainRegionType GetRegionAtNormalized(float nx, float nz)
+    {
+        if (regionMask == null || terrainData == null) return TerrainRegionType.Plains;
+        int res = terrainData.heightmapResolution;
+        int ix = Mathf.RoundToInt(nx * (res - 1));
+        int iz = Mathf.RoundToInt(nz * (res - 1));
+        ix = Mathf.Clamp(ix, 0, res - 1);
+        iz = Mathf.Clamp(iz, 0, res - 1);
+        return (TerrainRegionType)regionMask[iz, ix];
+    }
+
+    TerrainRegionType GetRegionAtHeightmapCoords(int x, int y)
+    {
+        if (regionMask == null) return TerrainRegionType.Plains;
+        x = Mathf.Clamp(x, 0, regionMask.GetLength(1) - 1);
+        y = Mathf.Clamp(y, 0, regionMask.GetLength(0) - 1);
+        return (TerrainRegionType)regionMask[y, x];
+    }
+
+    // smoothing helper (simple 3x3 box blur) — ORIGINAL (kept in file bottom)
+    private float[,] SmoothHeights_original(float[,] src, int w, int h)
+    {
+        float[,] dst = new float[h, w];
+        for (int j = 0; j < h; j++)
+        {
+            for (int i = 0; i < w; i++)
+            {
+                float sum = 0f;
+                int count = 0;
+                for (int y = j - 1; y <= j + 1; y++)
+                {
+                    for (int x = i - 1; x <= i + 1; x++)
+                    {
+                        if (x >= 0 && x < w && y >= 0 && y < h)
+                        {
+                            sum += src[y, x];
+                            count++;
+                        }
+                    }
+                }
+                dst[j, i] = sum / Mathf.Max(1, count);
+            }
+        }
+        return dst;
     }
 }

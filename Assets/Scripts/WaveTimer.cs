@@ -1,189 +1,229 @@
 ﻿using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
 
 public class WaveTimer : MonoBehaviour
 {
-    [Header("Timer Settings")]
-    public float totalTime = 300f;
-    public float phase2Start = 150f;
-    public float phase3Start = 60f;
+    [Header("Slider Progress")]
+    public Slider spawnSlider;
+    public TMP_Text percentText;
 
-    [Header("UI")]
-    public Slider timerSlider;
-    public TMP_Text timerText;
+    [Header("Game Time")]
+    public TMP_Text timeText;   // hiển thị 00:00
+    float gameStartTime;
 
-    [Header("Phase Notices")]
-    public TMP_Text phase2Notice;
-    public TMP_Text phase3Notice;
+    [Header("Spawn Points")]
+    public List<Transform> spawnPoints;
 
-    [Header("Countdown Notices")]
-    public TMP_Text notice10s;
-    public TMP_Text notice5s;
-    public TMP_Text finalNotice;
+    [Header("Enemy Lists By Phase")]
+    public List<GameObject> phase1Enemies;
+    public List<GameObject> phase2Enemies;
+    public List<GameObject> phase3Enemies;
+    public List<GameObject> phase4Enemies;
 
-    [Header("Colors")]
-    public Color phase1Color = Color.green;
-    public Color phase2Color = Color.yellow;
-    public Color phase3Color = Color.red;
+    [Header("Bosses")]
+    public GameObject boss1;
+    public GameObject boss2;
+    public GameObject boss3;
+    public GameObject boss4;
 
-    public int currentPhase { get; private set; }
+    [Header("Win Panel")]
+    public GameObject winPanel;
 
-    bool show10, show5, showFinal;
+    [Header("Spawn Control")]
+    public int maxAlive = 25;
+    public int minPerPercent = 2;
+    public int maxPerPercent = 6;
+    public bool instantiateSetsActive = true;
 
-    [Header("Extra Activate On End")]
-    public GameObject activateOnEnd;        // bật khi hết giờ
-    public Slider sliderOnEnd;              // slider đang ẩn → bật khi hết giờ
+    int currentPercent = 0;
+    bool spawningFinished = false;
+
+    // track boss spawns so each boss spawns only once
+    private bool boss1Spawned = false;
+    private bool boss2Spawned = false;
+    private bool boss3Spawned = false;
+    private bool boss4Spawned = false;
 
     void Start()
     {
-        currentPhase = 1;
+        gameStartTime = Time.time;
 
-        timerSlider.maxValue = totalTime;
-        timerSlider.value = totalTime;
+        if (spawnSlider != null)
+        {
+            spawnSlider.minValue = 0;
+            spawnSlider.maxValue = 100;
+            spawnSlider.value = 0;
+        }
 
-        DisableAllTMP();
-        StartCoroutine(TimerRoutine());
+        if (percentText != null)
+            percentText.text = "0%";
+
+        if (winPanel != null)
+            winPanel.SetActive(false);
+
+        StartCoroutine(SpawnByPercentRoutine());
     }
 
-    void DisableAllTMP()
+    void Update()
     {
-        if (phase2Notice != null) phase2Notice.gameObject.SetActive(false);
-        if (phase3Notice != null) phase3Notice.gameObject.SetActive(false);
-
-        if (notice10s != null) notice10s.gameObject.SetActive(false);
-        if (notice5s != null) notice5s.gameObject.SetActive(false);
-        if (finalNotice != null) finalNotice.gameObject.SetActive(false);
+        UpdateGameTimeUI();
     }
 
-    IEnumerator FadeTMP(TMP_Text text)
+    void UpdateGameTimeUI()
     {
-        if (text == null) yield break;
+        if (timeText == null) return;
 
-        text.gameObject.SetActive(true);
-        text.alpha = 0f;
+        float elapsed = Time.time - gameStartTime;
+        int minutes = Mathf.FloorToInt(elapsed / 60f);
+        int seconds = Mathf.FloorToInt(elapsed % 60f);
 
-        float t = 0f;
-
-        // fade in
-        while (t < 0.5f)
-        {
-            t += Time.deltaTime;
-            text.alpha = Mathf.Clamp01(t / 0.5f);
-            yield return null;
-        }
-
-        // fade out
-        t = 0f;
-        while (t < 0.5f)
-        {
-            t += Time.deltaTime;
-            text.alpha = 1f - Mathf.Clamp01(t / 0.5f);
-            yield return null;
-        }
-
-        text.gameObject.SetActive(false);
+        timeText.text = minutes.ToString("00") + ":" + seconds.ToString("00");
     }
 
-    IEnumerator TimerRoutine()
+    IEnumerator SpawnByPercentRoutine()
     {
-        float timeLeft = totalTime;
-
-        while (timeLeft > 0f)
+        while (currentPercent < 100)
         {
-            timeLeft -= Time.deltaTime;
-            if (timeLeft < 0f) timeLeft = 0f;
+            // quyết định số spawn cần cho 1%
+            int spawnAmount = Random.Range(minPerPercent, maxPerPercent + 1);
+            int spawnedCount = 0;
 
-            timerSlider.value = timeLeft;
+            while (spawnedCount < spawnAmount)
+            {
+                // chờ nếu đang full
+                while (GetAliveEnemyCount() >= maxAlive)
+                    yield return new WaitForSeconds(0.5f);
 
-            UpdatePhase(timeLeft);
-            UpdateColor();
-            UpdateTimeText(timeLeft);
-            CheckCountdown(timeLeft);
+                SpawnFromList(GetEnemyListByPercent());
+                spawnedCount++;
 
-            yield return null;
+                // delay phụ thuộc thời gian game
+                yield return new WaitForSeconds(GetSpawnDelayByTime());
+            }
+
+            // khi spawn đủ mới tăng %
+            currentPercent++;
+            if (spawnSlider != null)
+                spawnSlider.value = currentPercent;
+
+            UpdatePercentText();
+            CheckBossSpawn();
         }
 
-        // =============================
-        //       HẾT GIỜ TẠI ĐÂY
-        // =============================
-        timerSlider.gameObject.SetActive(false);
-
-        // bật gameobject bạn muốn
-        if (activateOnEnd != null)
-            activateOnEnd.SetActive(true);
-
-        // bật slider đang ẩn
-        if (sliderOnEnd != null)
-            sliderOnEnd.gameObject.SetActive(true);
-
-        // báo cho spawner
-        FindAnyObjectByType<EnemySpawner>()?.OnBattleStart();
+        spawningFinished = true;
+        StartCoroutine(CheckWinCondition());
     }
 
-    void UpdatePhase(float timeLeft)
+    float GetSpawnDelayByTime()
     {
-        int last = currentPhase;
+        float elapsed = Time.time - gameStartTime;
 
-        if (timeLeft <= phase3Start) currentPhase = 3;
-        else if (timeLeft <= phase2Start) currentPhase = 2;
-        else currentPhase = 1;
+        if (elapsed < 30f)
+            return 1f;              // 0–30s: 1 con / giây
 
-        if (currentPhase != last)
+        if (elapsed < 60f)
+            return 0.7f;            // 30–60s
+
+        if (elapsed < 120f)
+            return 0.4f;            // 1–2 phút
+
+        if (elapsed < 180f)
+            return 0.25f;           // 2–3 phút
+
+        return 0.15f;               // >3 phút
+    }
+
+    List<GameObject> GetEnemyListByPercent()
+    {
+        if (currentPercent <= 25) return phase1Enemies;
+        if (currentPercent <= 50) return phase2Enemies;
+        if (currentPercent <= 75) return phase3Enemies;
+        return phase4Enemies;
+    }
+
+    void SpawnFromList(List<GameObject> list)
+    {
+        if (list == null || list.Count == 0 || spawnPoints == null || spawnPoints.Count == 0)
+            return;
+
+        GameObject prefab = list[Random.Range(0, list.Count)];
+        Transform point = spawnPoints[Random.Range(0, spawnPoints.Count)];
+
+        // lệch vị trí spawn để tự nhiên hơn
+        Vector3 offset = new Vector3(
+            Random.Range(-0.6f, 0.6f),
+            0f,
+            Random.Range(-0.6f, 0.6f));
+
+        GameObject clone = Instantiate(prefab, point.position + offset, Quaternion.identity);
+
+        if (instantiateSetsActive && clone != null && !clone.activeSelf)
+            clone.SetActive(true);
+    }
+
+    void CheckBossSpawn()
+    {
+        // Use >= checks and spawned flags so bosses fire once even if percent increments skip or timing oddities occur.
+        if (!boss1Spawned && currentPercent >= 25 && boss1 != null)
         {
-            if (currentPhase == 2 && phase2Notice != null)
-                StartCoroutine(FadeTMP(phase2Notice));
-
-            if (currentPhase == 3 && phase3Notice != null)
-                StartCoroutine(FadeTMP(phase3Notice));
+            SpawnBoss(boss1);
+            boss1Spawned = true;
+        }
+        if (!boss2Spawned && currentPercent >= 50 && boss2 != null)
+        {
+            SpawnBoss(boss2);
+            boss2Spawned = true;
+        }
+        if (!boss3Spawned && currentPercent >= 75 && boss3 != null)
+        {
+            SpawnBoss(boss3);
+            boss3Spawned = true;
+        }
+        if (!boss4Spawned && currentPercent >= 100 && boss4 != null)
+        {
+            SpawnBoss(boss4);
+            boss4Spawned = true;
         }
     }
 
-    void UpdateColor()
+    void SpawnBoss(GameObject boss)
     {
-        Color c =
-            currentPhase == 1 ? phase1Color :
-            currentPhase == 2 ? phase2Color :
-            phase3Color;
-
-        if (timerSlider.fillRect != null)
+        if (spawnPoints == null || spawnPoints.Count == 0)
         {
-            var img = timerSlider.fillRect.GetComponent<Image>();
-            if (img != null) img.color = c;
+            Debug.LogWarning("WaveTimer: No spawn points assigned — cannot spawn boss.");
+            return;
         }
 
-        if (timerText != null)
-            timerText.color = c;
+        Transform point = spawnPoints[Random.Range(0, spawnPoints.Count)];
+        GameObject clone = Instantiate(boss, point.position, Quaternion.identity);
+
+        // Respect instantiateSetsActive like enemy spawns
+        if (instantiateSetsActive && clone != null && !clone.activeSelf)
+            clone.SetActive(true);
     }
 
-    void UpdateTimeText(float timeLeft)
+    int GetAliveEnemyCount()
     {
-        int m = Mathf.FloorToInt(timeLeft / 60f);
-        int s = Mathf.FloorToInt(timeLeft % 60f);
-        if (timerText != null)
-            timerText.text = $"{m:00}:{s:00}";
+        return GameObject.FindGameObjectsWithTag("Enemy").Length;
     }
 
-    void CheckCountdown(float timeLeft)
+    void UpdatePercentText()
     {
-        // bạn bảo tăng 1.3s → dùng 11.3 và 6.3 để trigger
-        if (!show10 && timeLeft <= 11.3f && timeLeft > 10.3f)
-        {
-            show10 = true;
-            if (notice10s != null) StartCoroutine(FadeTMP(notice10s));
-        }
+        if (percentText != null)
+            percentText.text = currentPercent + "%";
+    }
 
-        if (!show5 && timeLeft <= 6.3f && timeLeft > 5.3f)
-        {
-            show5 = true;
-            if (notice5s != null) StartCoroutine(FadeTMP(notice5s));
-        }
+    IEnumerator CheckWinCondition()
+    {
+        while (GetAliveEnemyCount() > 0)
+            yield return new WaitForSeconds(1f);
 
-        if (!showFinal && timeLeft <= 1f)
-        {
-            showFinal = true;
-            if (finalNotice != null) StartCoroutine(FadeTMP(finalNotice));
-        }
+        yield return new WaitForSeconds(3f);
+
+        if (winPanel != null)
+            winPanel.SetActive(true);
     }
 }

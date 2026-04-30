@@ -173,15 +173,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a108c75278384d2409daf1583066d000, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  isHP: 0
-  isEXP: 1
-  amount: 10
-  player: {fileID: 0}
+  amount: 2
+  expTargetUI: {fileID: 0}
   expSystem: {fileID: 0}
-  hpSlider: {fileID: 0}
-  hpText: {fileID: 0}
-  expSlider: {fileID: 0}
-  expText: {fileID: 0}
+  flySpeed: 1200
+  destroyDistance: 20
 --- !u!114 &-6141376343898150997
 MonoBehaviour:
   m_ObjectHideFlags: 0

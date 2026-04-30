@@ -10,15 +10,41 @@ public class PlayerBullet : MonoBehaviour
 
     // Damage data
     private float normalDamage;
-    private float critChance;       // %
+    private float critChance;
     private float critMultiplier;
     private float lifestealPercent;
 
     private PlayerStats player;
 
+    private float lifeTimer;
+
     private void Awake()
     {
         rb = GetComponent<Rigidbody>();
+    }
+
+    // ============================================================
+    // RESET KHI ĐƯỢC LẤY TỪ POOL
+    // ============================================================
+    private void OnEnable()
+    {
+        lifeTimer = 0f;
+
+        if (rb != null)
+        {
+            rb.linearVelocity = Vector3.zero;
+            rb.angularVelocity = Vector3.zero;
+        }
+    }
+
+    private void Update()
+    {
+        lifeTimer += Time.deltaTime;
+
+        if (lifeTimer >= lifetime)
+        {
+            gameObject.SetActive(false);
+        }
     }
 
     // ============================================================
@@ -31,14 +57,10 @@ public class PlayerBullet : MonoBehaviour
         this.critMultiplier = critMultiplier;
         this.lifestealPercent = lifestealPercent;
 
-        player = FindAnyObjectByType<PlayerStats>();
+        if (player == null)
+            player = FindAnyObjectByType<PlayerStats>();
 
         rb.linearVelocity = dir * speed;
-    }
-
-    private void Start()
-    {
-        Destroy(gameObject, lifetime);
     }
 
     // ============================================================
@@ -57,7 +79,6 @@ public class PlayerBullet : MonoBehaviour
         if (isCrit)
             finalDamage *= critMultiplier;
 
-        // Áp damage đúng loại
         if (isCrit)
             enemy.TakeCritDamage(finalDamage);
         else
@@ -70,6 +91,7 @@ public class PlayerBullet : MonoBehaviour
             player.Heal(heal);
         }
 
-        Destroy(gameObject);
+        // Không Destroy nữa → trả về pool
+        gameObject.SetActive(false);
     }
 }

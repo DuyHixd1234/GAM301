@@ -1,7 +1,7 @@
 ﻿using UnityEngine;
 using UnityEngine.InputSystem;
 using Unity.Cinemachine;
-
+    
 [RequireComponent(typeof(Rigidbody))]
 [RequireComponent(typeof(PlayerInput))]
 public class PlayerMovement : MonoBehaviour
@@ -17,6 +17,10 @@ public class PlayerMovement : MonoBehaviour
     [Header("Camera Settings")]
     public float mouseSensitivity = 2f;
     public float pitchLimit = 80f;
+
+    [Header("Input Actions")]
+    public InputAction lookAction;
+
 
     private Rigidbody rb;
     private PlayerInput playerInput;
@@ -45,19 +49,24 @@ public class PlayerMovement : MonoBehaviour
 
     private void OnEnable()
     {
-        var map = playerInput.actions;
-
-        map["Look"].performed += OnLook;
-        map["Look"].canceled += OnLook;
+        if (lookAction != null)
+        {
+            lookAction.Enable();
+            lookAction.performed += OnLook;
+            lookAction.canceled += OnLook;
+        }
     }
 
     private void OnDisable()
     {
-        var map = playerInput.actions;
-
-        map["Look"].performed -= OnLook;
-        map["Look"].canceled -= OnLook;
+        if (lookAction != null)
+        {
+            lookAction.performed -= OnLook;
+            lookAction.canceled -= OnLook;
+            lookAction.Disable();
+        }
     }
+
 
     private void OnLook(InputAction.CallbackContext ctx)
     {

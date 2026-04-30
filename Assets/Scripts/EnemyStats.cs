@@ -152,7 +152,7 @@ public class EnemyStats : MonoBehaviour
     {
         if (totalDamagePopup == null) return;
 
-        totalDamagePopup.text = "Total: " + FormatNumber(totalDamageTaken);
+        totalDamagePopup.text = "Tổng ST: " + FormatNumber(totalDamageTaken);
         totalDamagePopup.gameObject.SetActive(true);
     }
 
@@ -161,7 +161,7 @@ public class EnemyStats : MonoBehaviour
     // ============================================================
     private void UpdateGlobalDamageDisplays()
     {
-        string formatted = "Total Damage Dealt: " + FormatNumber(totalDamageTaken);
+        string formatted = "Tổng ST: " + FormatNumber(totalDamageTaken);
 
         if (totalDamageDisplayA != null)
             totalDamageDisplayA.text = formatted;
